@@ -39,3 +39,6 @@ jobs:
 
       - name: ShellCheck (niveau warning)
         run: xargs shellcheck -S warning < /tmp/scripts.txt
+
+      - name: Test de fumée des menus (5 modèles)
+        run: busybox sh tests/menu_smoke.sh

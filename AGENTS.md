@@ -30,13 +30,16 @@ Le script tourne **sur l'imprimante**, pas sur un PC. Toute modification doit re
 ## 3. Architecture
 
 ```
-helper.sh                 Point d'entrée : source tous les scripts, gère la mise à jour, lance main_menu
+helper.sh                 Point d'entrée : source tous les scripts, détecte le modèle, gère la mise à jour, lance main_menu
 scripts/paths.sh          set_paths() : couleurs + TOUTES les variables de chemins ; set_permissions()
 scripts/<module>.sh       Un fichier par fonctionnalité : <module>_message, install_<module>, remove_<module>
-scripts/menu/functions.sh Dessin des menus (top_line, title, menu_option...), messages (ok_msg, error_msg),
+scripts/menu/functions.sh Dessin des cadres (top_line, title, menu_option...), messages (ok_msg, error_msg),
                           prompts (install_msg, remove_msg), wrappers start/stop des services
-scripts/menu/main_menu.sh Détection du modèle ($model) puis menu principal
-scripts/menu/<MODELE>/    install_menu_*, remove_menu_*, customize_menu_*, tools_menu_*, info_menu_*
+scripts/menu/engine.sh    Moteur de menu générique : is_model, menu_item/menu_section/menu_status, menu_loop
+scripts/menu/catalog.sh   Contenu des menus Install, Remove, Customize, Tools, Information, filtré par modèle
+scripts/menu/guards.sh    Gardes can_<action> : prérequis et messages d'erreur avant chaque action
+scripts/menu/main_menu.sh Détection du modèle (detect_model, model_from_id) et menu principal
+tests/menu_smoke.sh       Test de fumée des menus pour les 5 modèles (sans imprimante)
 files/                    Fichiers déployés sur l'imprimante (cfg Klipper, services init.d, binaires, archives)
 ```
 
@@ -53,9 +56,10 @@ Modèles supportés et code `$model` :
 Points à connaître :
 
 1. Tous les fichiers sont **sourcés** dans le même shell : variables et fonctions sont globales. Les variables de `paths.sh` ne sont disponibles qu'après `set_paths`.
-2. Les menus par modèle sont des copies quasi identiques (environ 2 400 lignes dupliquées). C'est l'objet de l'étape 2 de la feuille de route : ne pas ajouter de nouvelle duplication, factoriser si possible.
-3. Les fonctions de service (`stop_klipper`, `restart_moonraker`...) basculent `set +e` / `set -e` autour des appels init.d.
-4. `run "fonction" "menu_a_reafficher"` (dans `functions.sh`) exécute une action puis réaffiche le menu.
+2. Fonctionnement d'un menu : `menu_loop 'TITRE' <catalogue>` appelle la fonction catalogue (qui remplit `MENU_ITEMS` via `menu_item verbe libellé action`), numérote les entrées, puis, sur un choix, appelle `can_<action>` s'il existe et exécute `<action>` si le garde retourne 0. `b` retourne au menu principal (boucle, pas de récursion), `q` quitte.
+3. Un garde `can_<action>` affiche la raison du refus avec `error_msg` et retourne 1. Les helpers `require_absent`, `require_present`, `require_no_dependents`, `require_moonraker_nginx`, `require_webui`, `require_entware`, `require_shell_command` couvrent la plupart des cas et adaptent les messages au modèle.
+4. `is_model K1 E5M` teste le modèle courant. Un modèle non reconnu se comporte comme `10SE`.
+5. Les fonctions de service (`stop_klipper`, `restart_moonraker`...) basculent `set +e` / `set -e` autour des appels init.d.
 
 ## 4. Conventions de code
 
@@ -69,13 +73,23 @@ Points à connaître :
 8. Messages affichés à l'utilisateur en anglais (cohérence avec l'existant). Commentaires de code et documentation interne en français.
 9. Aucun secret en dur. Les jetons saisis par l'utilisateur (git-backup) ne doivent jamais être commités ni journalisés.
 
-## 5. Ajouter une fonctionnalité
+## 5. Ajouter une fonctionnalité ou un modèle
+
+Nouvelle fonctionnalité :
 
 1. Créer `scripts/<module>.sh` avec `<module>_message`, `install_<module>`, `remove_<module>` sur le modèle de `scripts/kamp.sh`.
 2. Déclarer les chemins dans `set_paths()`.
 3. Déposer les fichiers dans `files/<module>/`.
-4. Ajouter l'entrée dans les menus `install_menu_*` et `remove_menu_*` de chaque modèle concerné, ainsi que la ligne d'état dans `info_menu_*`.
-5. Documenter la fonction dans le Wiki.
+4. Ajouter une ligne dans `modules_catalog` (`scripts/menu/catalog.sh`), précédée de `is_model ... &&` si elle ne concerne que certains modèles. Elle apparaît alors dans les menus Install et Remove.
+5. Ajouter la ligne d'état correspondante dans `info_catalog`.
+6. Écrire `can_install_<module>` et `can_remove_<module>` dans `scripts/menu/guards.sh` (déjà installé, prérequis, dépendants). Si un autre module dépend du nouveau, compléter son `require_no_dependents`.
+7. Lancer les vérifications de la section 6 et documenter la fonction dans le Wiki.
+
+Nouveau modèle :
+
+1. Ajouter son identifiant dans `model_from_id` (`scripts/menu/main_menu.sh`) et son libellé dans `script_title`.
+2. Ajouter le code modèle dans les listes `is_model` de `catalog.sh` pour chaque fonctionnalité compatible.
+3. Ajouter le code dans la boucle et dans les `expect_model` de `tests/menu_smoke.sh`.
 
 ## 6. Vérifier
 
@@ -87,6 +101,9 @@ find . -name '*.sh' -not -path './.git/*' | xargs shellcheck -S warning
 
 # Syntaxe BusyBox (apt install busybox si absent)
 for f in $(find . -name '*.sh' -not -path './.git/*'); do busybox sh -n "$f" || echo "KO $f"; done
+
+# Test de fumée des menus (5 modèles, aucune action exécutée)
+busybox sh tests/menu_smoke.sh
 ```
 
 La CI doit être verte. Aucun test automatisé ne remplace un essai sur la machine : toute modification qui touche un fichier de configuration Klipper ou un service init.d doit être signalée au mainteneur comme « à tester sur K1 Max » dans la description de la PR.
@@ -103,8 +120,8 @@ La CI doit être verte. Aucun test automatisé ne remplace un essai sur la machi
 
 | Étape | Contenu | État |
 |---|---|---|
-| 1 | Audit ShellCheck, CI, correction des bugs avérés, AGENTS.md | En cours (voir `docs/AUDIT.md`) |
-| 2 | Moteur de menu unique piloté par une table de capacités par modèle | À faire |
+| 1 | Audit ShellCheck, CI, correction des bugs avérés, AGENTS.md | Fait, à valider sur K1 Max |
+| 2 | Moteur de menu unique piloté par une table de capacités par modèle | Fait, à valider sur K1 Max |
 | 3 | Bibliothèque commune : édition idempotente des cfg avec sauvegarde, téléchargements versionnés avec checksum, journalisation | À faire |
 | 4 | Mode non interactif (`helper install kamp`), rollback, diagnostic, mise à jour du Wiki | À faire |
 

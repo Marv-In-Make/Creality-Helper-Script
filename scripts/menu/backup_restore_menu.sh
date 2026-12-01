@@ -46,12 +46,11 @@ function backup_restore_menu() {
           run "restore_moonraker_database" "backup_restore_menu_ui"
         fi;;
       B|b)
-        clear; main_menu; break;;
+        return 0;;
       Q|q)
          clear; exit 0;;
       *)
         error_msg "Please select a correct choice!";;
     esac
   done
-  backup_restore_menu
 }

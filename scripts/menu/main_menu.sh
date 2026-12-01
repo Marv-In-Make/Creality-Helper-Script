@@ -2,25 +2,30 @@
 
 set -e
 
-if [ ! -f /etc/init.d/S58factoryreset ]; then
-  cp /usr/data/helper-script/files/services/S58factoryreset /etc/init.d/S58factoryreset
-  chmod 755 /etc/init.d/S58factoryreset
-fi
+# Installe le service de réinitialisation usine s'il est absent.
+function install_factoryreset_service() {
+  if [ ! -f /etc/init.d/S58factoryreset ]; then
+    cp "${HELPER_SCRIPT_FOLDER}"/files/services/S58factoryreset /etc/init.d/S58factoryreset
+    chmod 755 /etc/init.d/S58factoryreset
+  fi
+}
 
-get_model=$( /usr/bin/get_sn_mac.sh model 2>&1 )
-if echo "$get_model" | grep -iq "K1"; then 
-  model="K1"
-elif echo "$get_model" | grep -iq "F001"; then 
-  model="3V3"
-elif echo "$get_model" | grep -iq "F002"; then 
-  model="3V3"
-elif echo "$get_model" | grep -iq "F005"; then 
-  model="3KE"
-elif echo "$get_model" | grep -iq "F003"; then 
-  model="10SE"
-elif echo "$get_model" | grep -iq "F004"; then
-  model="E5M"
-fi
+# Code modèle à partir de la sortie de get_sn_mac.sh (vide si inconnu).
+function model_from_id() {
+  case "$(echo "$1" | tr '[:lower:]' '[:upper:]')" in
+    *K1*) echo "K1";;
+    *F001*|*F002*) echo "3V3";;
+    *F005*) echo "3KE";;
+    *F003*) echo "10SE";;
+    *F004*) echo "E5M";;
+  esac
+}
+
+function detect_model() {
+  local raw
+  raw="$(/usr/bin/get_sn_mac.sh model 2>&1 || true)"
+  model="$(model_from_id "$raw")"
+}
 
 function get_script_version() {
   local version
@@ -80,88 +85,26 @@ function main_menu_ui() {
 }
 
 function main_menu() {
+  local main_menu_opt
   clear
   main_menu_ui
-  local main_menu_opt
   while true; do
-    read -p "${white} Type your choice and validate with Enter: ${yellow}" main_menu_opt
+    read -r -p "${white} Type your choice and validate with Enter: ${yellow}" main_menu_opt
     case "${main_menu_opt}" in
-      1) clear
-         if [ "$model" = "K1" ]; then
-           install_menu_k1
-         elif [ "$model" = "3V3" ]; then
-           install_menu_3v3
-         elif [ "$model" = "3KE" ]; then
-           install_menu_3ke
-         elif [ "$model" = "E5M" ]; then
-           install_menu_e5m
-         else
-           install_menu_10se
-         fi
-         break;;
-      2) clear
-         if [ "$model" = "K1" ]; then
-           remove_menu_k1
-         elif [ "$model" = "3V3" ]; then
-           remove_menu_3v3
-         elif [ "$model" = "3KE" ]; then
-           remove_menu_3ke
-         elif [ "$model" = "E5M" ]; then
-           remove_menu_e5m
-         else
-           remove_menu_10se
-         fi
-         break;;
-      3) clear
-         if [ "$model" = "K1" ]; then
-           customize_menu_k1
-         elif [ "$model" = "3V3" ]; then
-           customize_menu_3v3
-         elif [ "$model" = "3KE" ]; then
-           customize_menu_3ke
-         elif [ "$model" = "E5M" ]; then
-           customize_menu_e5m
-         else
-           customize_menu_10se
-         fi
-         break;;
-      4) clear
-         backup_restore_menu
-         break;;
-      5) clear
-         if [ "$model" = "K1" ]; then
-           tools_menu_k1
-         elif [ "$model" = "3V3" ]; then
-           tools_menu_3v3
-         elif [ "$model" = "3KE" ]; then
-           tools_menu_3ke
-         elif [ "$model" = "E5M" ]; then
-           tools_menu_e5m
-         else
-           tools_menu_10se
-         fi
-         main_ui;;
-      6) clear
-         if [ "$model" = "K1" ]; then
-           info_menu_k1
-         elif [ "$model" = "3V3" ]; then
-           info_menu_3v3
-         elif [ "$model" = "3KE" ]; then
-           info_menu_3ke
-         elif [ "$model" = "E5M" ]; then
-           info_menu_e5m
-         else
-           info_menu_10se
-         fi
-         break;;
-      7) clear
-         system_menu
-         break;;
+      1) menu_loop 'INSTALL MENU' install_catalog;;
+      2) menu_loop 'REMOVE MENU' remove_catalog;;
+      3) menu_loop 'CUSTOMIZE MENU' customize_catalog;;
+      4) backup_restore_menu;;
+      5) menu_loop 'TOOLS MENU' tools_catalog;;
+      6) menu_loop 'INFORMATION MENU' info_catalog;;
+      7) system_menu;;
       Q|q)
          clear; exit 0;;
       *)
-         error_msg "Please select a correct choice!";;
+         error_msg "Please select a correct choice!"
+         continue;;
     esac
+    clear
+    main_menu_ui
   done
-  main_menu
 }

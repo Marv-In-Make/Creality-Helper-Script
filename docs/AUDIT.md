@@ -29,6 +29,34 @@ Améliorations sûres incluses :
 | `helper.sh` | La mise à jour n'utilise plus `git reset --hard`. Les modifications locales sont mises de côté par `git stash` (avec le message pour les restaurer), puis `git pull --ff-only`. Si l'historique a divergé, rien n'est écrasé et l'erreur est affichée. |
 | `scripts/menu/system_menu.sh` | Calculs RAM, disque, uptime réécrits en `$(...)` avec `awk` correctement cité (suppression des `cat \| grep \| awk {'...'}`). Résultat affiché identique. |
 
+## 2 bis. Étape 2 : menu unique (fait)
+
+| Avant | Après |
+|---|---|
+| 25 fichiers de menus (5 par modèle), environ 3 800 lignes | 3 fichiers : `engine.sh` (moteur), `catalog.sh` (contenu par modèle), `guards.sh` (prérequis), environ 880 lignes commentées |
+| Navigation récursive : chaque retour au menu principal empilait un appel de fonction | Boucles : `b` revient au menu principal sans empiler |
+| Détection du modèle et copie du service S58 exécutées au chargement du fichier | Fonctions `detect_model` et `install_factoryreset_service` appelées par `helper.sh` (testables) |
+| Aucun test | `tests/menu_smoke.sh` vérifie les 5 modèles en CI |
+
+Rendu vérifié : les 25 menus générés sont identiques caractère par caractère aux anciens, sauf les deux écarts volontaires ci-dessous.
+
+Bugs supprimés par le refactor :
+
+| Ancien fichier | Problème | Effet |
+|---|---|---|
+| `10SE/tools_menu_10SE.sh` | Appel à `tools_menu_ui_10see` (faute de frappe) après « Clear cache » | Le script s'arrêtait avec « not found » au lieu de réafficher le menu |
+| `main_menu.sh` | Appel à `main_ui`, fonction inexistante | Code mort qui aurait planté |
+| `3V3`, `3KE`, `10SE` remove | La suppression de Klipper Gcode Shell Command ne vérifiait pas Buzzer, Camera Settings et Useful Macros (pourtant disponibles sur 3V3) | Suppression possible d'un prérequis encore utilisé |
+| `3V3` remove | La suppression de Moonraker ne vérifiait pas Guppy Screen | Guppy Screen cassé après suppression |
+| `tools` | Message « alredy » | Corrigé en « already » |
+
+Écarts volontaires :
+
+| Modèle | Écart |
+|---|---|
+| E5M | Le menu Information n'affiche plus « Custom Boot Display », fonction non proposée sur ce modèle. |
+| 3V3, 3KE, 10SE | Contrôles de dépendances complétés à la suppression (voir tableau ci-dessus). |
+
 ## 3. Chantiers restants (priorisés)
 
 ### Priorité haute (étape 3)
@@ -39,14 +67,6 @@ Améliorations sûres incluses :
 | Téléchargements `latest` / `nightly` sans version ni checksum | `paths.sh` (Fluidd, Mainsail, Guppy Screen, GuppyFlo) | Une release cassée en amont casse l'installation ; pas de contrôle d'intégrité. | Versions figées + SHA-256 dans un fichier `versions.env`, fonction commune `download_verified`. |
 | Éditions de `printer.cfg` par `sed -i` sans sauvegarde | Tous les modules | Une erreur laisse l'imprimante sans configuration valide. | Fonctions communes `cfg_add_include`, `cfg_remove_include`, `cfg_has_section` avec copie horodatée avant écriture. |
 | `set -e` dans chaque fichier sourcé, bascules `set +e`/`set -e` partout | Tous | Arrêts imprévisibles en plein milieu d'une modification de cfg. | Une seule politique d'erreur définie dans `helper.sh`, gestion explicite des codes retour dans les fonctions communes. |
-
-### Priorité moyenne (étape 2)
-
-| Constat | Où | Proposition |
-|---|---|---|
-| Menus dupliqués pour 5 modèles (environ 2 400 lignes) | `scripts/menu/<MODELE>/` | Moteur de menu unique + fichier de capacités par modèle (`models/K1.conf` : liste des modules disponibles). |
-| Détection du modèle et titres en cascade de `if` | `main_menu.sh` | Table `code -> modèle -> libellé` unique. |
-| Variantes de fichiers par modèle choisies par `if [ "$model" = "K1" ]` dispersés | `kamp.sh`, `usb_camera.sh`, `m600_support.sh`... | Variables de variante résolues une fois dans `set_paths` selon `$model`. |
 
 ### Priorité basse
 

@@ -89,12 +89,11 @@ function system_menu() {
     read -p " ${white}Type your choice and validate with Enter: ${yellow}" system_menu_opt
     case "${system_menu_opt}" in
       B|b)
-        clear; main_menu; break;;
+        return 0;;
       Q|q)
          clear; exit 0;;
       *)
          error_msg "Please select a correct choice!";;
     esac
   done
-  system_menu
 }
