@@ -1,0 +1,47 @@
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    name: ShellCheck + syntaxe BusyBox
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer les outils
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q busybox
+          pip install --quiet shellcheck-py==0.11.0.1
+
+      - name: Lister les scripts
+        id: files
+        run: |
+          {
+            find . -name '*.sh' -not -path './.git/*'
+            echo ./files/git-backup/S52Git-Backup
+          } | sort > /tmp/scripts.txt
+          wc -l < /tmp/scripts.txt
+
+      - name: Syntaxe BusyBox ash (shell réel du firmware)
+        run: |
+          rc=0
+          while read -r f; do
+            busybox sh -n "$f" || { echo "::error file=$f::Erreur de syntaxe BusyBox"; rc=1; }
+          done < /tmp/scripts.txt
+          exit $rc
+
+      - name: ShellCheck (niveau warning)
+        run: xargs shellcheck -S warning < /tmp/scripts.txt
+
+      - name: Test de fumée des menus (5 modèles)
+        run: busybox sh tests/menu_smoke.sh
+
+      - name: Test des fonctions communes
+        run: busybox sh tests/lib_smoke.sh

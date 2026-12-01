@@ -1,22 +1,24 @@
 #!/bin/sh
 
 set -e
-clear
 
 HELPER_SCRIPT_FOLDER="$(dirname "$(readlink -f "$0")")"
 for script in "${HELPER_SCRIPT_FOLDER}/scripts/"*.sh; do . "${script}"; done
 for script in "${HELPER_SCRIPT_FOLDER}/scripts/menu/"*.sh; do . "${script}"; done
-for script in "${HELPER_SCRIPT_FOLDER}/scripts/menu/K1/"*.sh; do . "${script}"; done
-for script in "${HELPER_SCRIPT_FOLDER}/scripts/menu/3V3/"*.sh; do . "${script}"; done
-for script in "${HELPER_SCRIPT_FOLDER}/scripts/menu/3KE/"*.sh; do . "${script}"; done
-for script in "${HELPER_SCRIPT_FOLDER}/scripts/menu/10SE/"*.sh; do . "${script}"; done
-for script in "${HELPER_SCRIPT_FOLDER}/scripts/menu/E5M/"*.sh; do . "${script}"; done
 
 function update_helper_script() {
   echo -e "${white}"
   echo -e "Info: Updating Creality Helper Script..."
   cd "${HELPER_SCRIPT_FOLDER}"
-  git reset --hard && git pull
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo -e "Info: Local changes detected, saving them with git stash..."
+    git stash save "helper-update-$(date +%Y%m%d-%H%M%S)"
+    echo -e "Info: Restore them later with: cd ${HELPER_SCRIPT_FOLDER} && git stash pop"
+  fi
+  if ! git pull --ff-only; then
+    error_msg "Update failed: local branch has diverged from remote. Nothing was overwritten."
+    exit 1
+  fi
   ok_msg "Creality Helper Script has been updated!"
   echo -e "   ${green}Please restart script to load the new version.${white}"
   echo
@@ -72,8 +74,18 @@ function update_menu() {
 if [ ! -L /usr/bin/helper ]; then
   ln -sf "$HELPER_SCRIPT_FOLDER"/helper.sh /usr/bin/helper > /dev/null 2>&1
 fi
-rm -rf /root/.cache
+install_factoryreset_service
+detect_model
 set_paths
 set_permissions
+
+# Mode ligne de commande : helper <commande> (voir « helper help »).
+if [ "$#" -gt 0 ]; then
+  cli_main "$@"
+  exit 0
+fi
+
+clear
+rm -rf /root/.cache
 update_menu
 main_menu

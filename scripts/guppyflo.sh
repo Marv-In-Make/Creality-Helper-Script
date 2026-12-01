@@ -41,7 +41,7 @@ function install_guppyflo(){
           rm -f /lib/librc.so.1
         fi
         echo -e "Info: Downloading GuppyFLO file..."
-        "$CURL" -L "$GUPPYFLO_URL" -o "$USR_DATA"/guppyflo.zip
+        download_file "$GUPPYFLO_URL" "$USR_DATA"/guppyflo.zip "$GUPPYFLO_SHA256" || return 0
         echo -e "Info: Creating directory..."
         mkdir -p "$GUPPYFLO_FOLDER"
         echo -e "Info: Extracting files..."

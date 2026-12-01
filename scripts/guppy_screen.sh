@@ -32,12 +32,12 @@ function install_guppy_screen(){
               NIGHTLY|nightly)
                 echo -e "${white}"
                 echo -e "Info: Downloading Guppy Screen..."
-                "$CURL" -L https://github.com/ballaswag/guppyscreen/releases/download/nightly/guppyscreen.tar.gz -o "$USR_DATA"/guppyscreen.tar.gz
+                download_file "$(release_url ballaswag/guppyscreen nightly guppyscreen.tar.gz)" "$USR_DATA"/guppyscreen.tar.gz "" || return 0
                 break;;
               RELEASE|release)
                 echo -e "${white}"
                 echo -e "Info: Downloading Guppy Screen..."
-                "$CURL" -L https://github.com/ballaswag/guppyscreen/releases/latest/download/guppyscreen.tar.gz -o "$USR_DATA"/guppyscreen.tar.gz
+                download_file "$(release_url ballaswag/guppyscreen "$GUPPY_SCREEN_VERSION" guppyscreen.tar.gz)" "$USR_DATA"/guppyscreen.tar.gz "$GUPPY_SCREEN_SHA256" || return 0
                 break;;
               *)
                 error_msg "Please select a correct choice!";;
@@ -51,12 +51,12 @@ function install_guppy_screen(){
               NIGHTLY|nightly)
                 echo -e "${white}"
                 echo -e "Info: Downloading Guppy Screen..."
-                "$CURL" -L https://github.com/ballaswag/guppyscreen/releases/download/nightly/guppyscreen-smallscreen.tar.gz -o "$USR_DATA"/guppyscreen.tar.gz
+                download_file "$(release_url ballaswag/guppyscreen nightly guppyscreen-smallscreen.tar.gz)" "$USR_DATA"/guppyscreen.tar.gz "" || return 0
                 break;;
               RELEASE|release)
                 echo -e "${white}"
                 echo -e "Info: Downloading Guppy Screen..."
-                "$CURL" -L https://github.com/ballaswag/guppyscreen/releases/latest/download/guppyscreen-smallscreen.tar.gz -o "$USR_DATA"/guppyscreen.tar.gz
+                download_file "$(release_url ballaswag/guppyscreen "$GUPPY_SCREEN_VERSION" guppyscreen-smallscreen.tar.gz)" "$USR_DATA"/guppyscreen.tar.gz "$GUPPY_SCREEN_SMALL_SHA256" || return 0
                 break;;
               *)
                 error_msg "Please select a correct choice!";;

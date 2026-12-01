@@ -45,7 +45,7 @@ function install_usb_camera(){
                 echo -e "${white}"
                 echo -e "Info: Applying change..."
               break;;
-              1080p|1080p)
+              1080p|1080P)
                 echo -e "${white}"
                 echo -e "Info: Applying change..."
                 sed -i 's/1280x720/1920x1080/g' "$INITD_FOLDER"/S50usb_camera

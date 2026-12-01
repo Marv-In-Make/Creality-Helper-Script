@@ -36,7 +36,7 @@ function install_fluidd(){
       Y|y)
         echo -e "${white}"
         echo -e "Info: Downloading Fluidd file..."
-        "$CURL" -L "$FLUIDD_URL" -o "$USR_DATA"/fluidd.zip
+        download_file "$FLUIDD_URL" "$USR_DATA"/fluidd.zip "$FLUIDD_SHA256" || return 0
         echo -e "Info: Creating directory..."
         if [ -d "$FLUIDD_FOLDER" ]; then
           rm -rf "$FLUIDD_FOLDER"
@@ -111,7 +111,7 @@ function install_fluidd_3v3(){
       Y|y)
         echo -e "${white}"
         echo -e "Info: Downloading Fluidd file..."
-        "$CURL" -L "$FLUIDD_URL" -o "$USR_DATA"/fluidd.zip
+        download_file "$FLUIDD_URL" "$USR_DATA"/fluidd.zip "$FLUIDD_SHA256" || return 0
         echo -e "Info: Creating directory..."
         if [ -d "$FLUIDD_FOLDER" ]; then
           rm -rf "$FLUIDD_FOLDER"
