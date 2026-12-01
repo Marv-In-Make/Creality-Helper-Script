@@ -16,7 +16,15 @@ function update_helper_script() {
   echo -e "${white}"
   echo -e "Info: Updating Creality Helper Script..."
   cd "${HELPER_SCRIPT_FOLDER}"
-  git reset --hard && git pull
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo -e "Info: Local changes detected, saving them with git stash..."
+    git stash save "helper-update-$(date +%Y%m%d-%H%M%S)"
+    echo -e "Info: Restore them later with: cd ${HELPER_SCRIPT_FOLDER} && git stash pop"
+  fi
+  if ! git pull --ff-only; then
+    error_msg "Update failed: local branch has diverged from remote. Nothing was overwritten."
+    exit 1
+  fi
   ok_msg "Creality Helper Script has been updated!"
   echo -e "   ${green}Please restart script to load the new version.${white}"
   echo

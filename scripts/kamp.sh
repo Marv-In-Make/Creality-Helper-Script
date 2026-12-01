@@ -47,11 +47,11 @@ function install_kamp(){
         fi
         cp "$KAMP_URL"/KAMP_Settings.cfg "$KAMP_FOLDER"/KAMP_Settings.cfg
         ln -sf "$VIRTUAL_PINS_URL" "$VIRTUAL_PINS_FILE"
-        if grep -q "[virtual_pins]" "$PRINTER_CFG" ; then
+        if grep -q '^\[virtual_pins\]' "$PRINTER_CFG" ; then
+          echo -e "Info: [virtual_pins] configuration is already enabled in printer.cfg file..."
+        else
           echo -e "Info: Adding [virtual_pins] configuration in printer.cfg file..."
           sed -i '/\[include sensorless.cfg\]/i [virtual_pins]' "$PRINTER_CFG"
-        else
-          echo -e "Info: [virtual_pins] configuration is already enabled in printer.cfg file..."
         fi
         if grep -q "include Helper-Script/KAMP/KAMP_Settings" "$PRINTER_CFG" ; then
           echo -e "Info: KAMP configurations are already enabled in printer.cfg file..."
@@ -113,9 +113,9 @@ function remove_kamp(){
         rm -rf "$HS_CONFIG_FOLDER"/KAMP
         rm -f "$KLIPPER_EXTRAS_FOLDER"/virtual_pins.py 
         rm -f "$KLIPPER_EXTRAS_FOLDER"/virtual_pins.pyc
-        if grep -q "[virtual_pins]" "$PRINTER_CFG" ; then
+        if grep -q '^\[virtual_pins\]' "$PRINTER_CFG" ; then
           echo -e "Info: Removing [virtual_pins] configuration in printer.cfg file..."
-          sed -i '/\[virtual_pins\]/d' "$PRINTER_CFG"
+          sed -i '/^\[virtual_pins\]/d' "$PRINTER_CFG"
         else
           echo -e "Info: [virtual_pins] configuration is already removed in printer.cfg file..."
         fi
