@@ -32,6 +32,9 @@ Le script tourne **sur l'imprimante**, pas sur un PC. Toute modification doit re
 ```
 helper.sh                 Point d'entrée : source tous les scripts, détecte le modèle, gère la mise à jour, lance main_menu
 scripts/paths.sh          set_paths() : couleurs + TOUTES les variables de chemins ; set_permissions()
+scripts/versions.sh       Versions figées et SHA-256 des composants téléchargés (généré par tools/update_versions.sh)
+scripts/download.sh       release_url, download_file (échec HTTP explicite + contrôle SHA-256)
+scripts/config_snapshot.sh Instantanés automatiques de printer.cfg / moonraker.conf / gcode_macro.cfg et restauration
 scripts/<module>.sh       Un fichier par fonctionnalité : <module>_message, install_<module>, remove_<module>
 scripts/menu/functions.sh Dessin des cadres (top_line, title, menu_option...), messages (ok_msg, error_msg),
                           prompts (install_msg, remove_msg), wrappers start/stop des services
@@ -40,6 +43,7 @@ scripts/menu/catalog.sh   Contenu des menus Install, Remove, Customize, Tools, I
 scripts/menu/guards.sh    Gardes can_<action> : prérequis et messages d'erreur avant chaque action
 scripts/menu/main_menu.sh Détection du modèle (detect_model, model_from_id) et menu principal
 tests/menu_smoke.sh       Test de fumée des menus pour les 5 modèles (sans imprimante)
+tools/update_versions.sh  Outil mainteneur (sur PC) : fige les versions et calcule les SHA-256
 files/                    Fichiers déployés sur l'imprimante (cfg Klipper, services init.d, binaires, archives)
 ```
 
@@ -71,7 +75,9 @@ Points à connaître :
 6. Chaque `install_<module>` a son `remove_<module>` qui annule exactement ses modifications.
 7. Ne jamais nommer une variable `IFS`, `PATH`, `HOME` ou autre variable spéciale du shell.
 8. Messages affichés à l'utilisateur en anglais (cohérence avec l'existant). Commentaires de code et documentation interne en français.
-9. Aucun secret en dur. Les jetons saisis par l'utilisateur (git-backup) ne doivent jamais être commités ni journalisés.
+9. Aucun secret en dur. Les jetons saisis par l'utilisateur (git-backup) ne doivent jamais être commités, journalisés, ni placés dans une URL : ils vont dans un fichier `chmod 600` hors du dossier de config (voir `store_credentials` dans `files/git-backup/git-backup.sh`).
+10. Tout téléchargement passe par `download_file url destination sha256` et ses variables de version dans `scripts/versions.sh`. Jamais de `"$CURL" -L` direct. En cas d'échec, afficher l'erreur et `return 0` (un `return 1` arrête tout le script à cause de `set -e`).
+11. Les actions de menu dont le nom commence par `install_`, `remove_`, `restore_`, `prevent_`, `allow_`, `enable_`, `disable_` déclenchent un instantané automatique de la configuration (`action_needs_snapshot`). Une nouvelle action qui modifie la config sans suivre ce nommage doit être ajoutée à `action_needs_snapshot`.
 
 ## 5. Ajouter une fonctionnalité ou un modèle
 
@@ -104,6 +110,9 @@ for f in $(find . -name '*.sh' -not -path './.git/*'); do busybox sh -n "$f" || 
 
 # Test de fumée des menus (5 modèles, aucune action exécutée)
 busybox sh tests/menu_smoke.sh
+
+# Fonctions communes : téléchargement, instantanés (nécessite curl)
+busybox sh tests/lib_smoke.sh
 ```
 
 La CI doit être verte. Aucun test automatisé ne remplace un essai sur la machine : toute modification qui touche un fichier de configuration Klipper ou un service init.d doit être signalée au mainteneur comme « à tester sur K1 Max » dans la description de la PR.
@@ -122,7 +131,7 @@ La CI doit être verte. Aucun test automatisé ne remplace un essai sur la machi
 |---|---|---|
 | 1 | Audit ShellCheck, CI, correction des bugs avérés, AGENTS.md | Fait, à valider sur K1 Max |
 | 2 | Moteur de menu unique piloté par une table de capacités par modèle | Fait, à valider sur K1 Max |
-| 3 | Bibliothèque commune : édition idempotente des cfg avec sauvegarde, téléchargements versionnés avec checksum, journalisation | À faire |
+| 3 | Jeton Git Backup protégé, instantanés automatiques de config, téléchargements versionnés avec checksum | Fait, à valider sur K1 Max. Reste : figer les versions (`tools/update_versions.sh`), politique `set -e` |
 | 4 | Mode non interactif (`helper install kamp`), rollback, diagnostic, mise à jour du Wiki | À faire |
 
 Le détail des constats et des chantiers restants est tenu à jour dans `docs/AUDIT.md`. Mettre ce tableau et l'audit à jour à la fin de chaque étape.

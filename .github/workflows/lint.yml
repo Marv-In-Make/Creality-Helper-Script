@@ -42,3 +42,6 @@ jobs:
 
       - name: Test de fumée des menus (5 modèles)
         run: busybox sh tests/menu_smoke.sh
+
+      - name: Test des fonctions communes
+        run: busybox sh tests/lib_smoke.sh

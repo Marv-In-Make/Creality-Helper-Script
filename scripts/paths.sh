@@ -24,6 +24,7 @@ function set_paths() {
   HS_FILES="${HELPER_SCRIPT_FOLDER}/files"
   HS_CONFIG_FOLDER="$PRINTER_DATA_FOLDER/config/Helper-Script"
   HS_BACKUP_FOLDER="$USR_DATA/helper-script-backup"
+  SNAPSHOT_FOLDER="$HS_BACKUP_FOLDER/config-snapshots"
   
   # Configuration Files #
   MOONRAKER_CFG="${PRINTER_DATA_FOLDER}/config/moonraker.conf"
@@ -63,11 +64,11 @@ function set_paths() {
   
   # Fluidd #
   FLUIDD_FOLDER="${USR_DATA}/fluidd"
-  FLUIDD_URL="https://github.com/fluidd-core/fluidd/releases/latest/download/fluidd.zip"
+  FLUIDD_URL="$(release_url fluidd-core/fluidd "$FLUIDD_VERSION" fluidd.zip)"
 
   # Mainsail #
   MAINSAIL_FOLDER="${USR_DATA}/mainsail"
-  MAINSAIL_URL="https://github.com/mainsail-crew/mainsail/releases/latest/download/mainsail.zip"
+  MAINSAIL_URL="$(release_url mainsail-crew/mainsail "$MAINSAIL_VERSION" mainsail.zip)"
   
   # Entware #
   ENTWARE_FILE="/opt/bin/opkg"
@@ -154,7 +155,7 @@ function set_paths() {
   
   # GuppyFLO #
   GUPPYFLO_FOLDER="${USR_DATA}/guppyflo"
-  GUPPYFLO_URL="https://github.com/ballaswag/guppyflo/releases/latest/download/guppyflo_mipsle.zip"
+  GUPPYFLO_URL="$(release_url ballaswag/guppyflo "$GUPPYFLO_VERSION" guppyflo_mipsle.zip)"
   
   # Mobileraker Companion #
   MOBILERAKER_COMPANION_FOLDER="${USR_DATA}/mobileraker_companion"

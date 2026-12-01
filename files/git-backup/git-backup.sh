@@ -14,6 +14,37 @@ yellow=`echo -en "\033[1;33m"`
 green=`echo -en "\033[01;32m"`
 darkred=`echo -en "\033[31m"`
 
+# Jeton GitHub : stocké hors du dossier de config, lisible par root uniquement,
+# et jamais dans l'URL du remote (.git/config) ni dans le fichier .env.
+GIT_BACKUP_DIR=/usr/data/helper-script-backup/git-backup
+CRED_FILE="$GIT_BACKUP_DIR/.git-credentials"
+
+store_credentials() {
+    # $1 : utilisateur GitHub  $2 : jeton
+    mkdir -p "$GIT_BACKUP_DIR"
+    (umask 077 && printf 'https://%s:%s@github.com\n' "$1" "$2" > "$CRED_FILE")
+    chmod 600 "$CRED_FILE"
+    git config credential.helper "store --file=$CRED_FILE"
+}
+
+# Anciennes installations : le jeton était dans l'URL du remote et dans .env.
+migrate_legacy_token() {
+    url=$(git config --get remote.origin.url 2>/dev/null) || return 0
+    case "$url" in
+        https://*:*@github.com/*) ;;
+        *) return 0 ;;
+    esac
+    creds=${url#https://}
+    creds=${creds%%@*}
+    store_credentials "${creds%%:*}" "${creds#*:}"
+    git remote set-url origin "https://${url#*@}"
+    if [ -f "$GIT_BACKUP_DIR/.env" ]; then
+        sed -i '/^GITHUB_TOKEN=/d' "$GIT_BACKUP_DIR/.env"
+        chmod 600 "$GIT_BACKUP_DIR/.env"
+    fi
+    echo "Info: GitHub token moved to a protected credentials file."
+}
+
 INSTALL=0
 PAUSE=0
 RESUME=0
@@ -164,7 +195,8 @@ elif [ "$INSTALL" = 1 ]; then
     git config --global user.name "$USER_NAME"
     git config --global user.email "$USER_MAIL"
     git init
-    git remote add origin "https://$USER_NAME:$GITHUB_TOKEN@github.com/$USER_NAME/$REPO_NAME.git"
+    store_credentials "$USER_NAME" "$GITHUB_TOKEN"
+    git remote add origin "https://github.com/$USER_NAME/$REPO_NAME.git"
     git checkout -b "$REPO_BRANCH"
     git add .
     git commit -m "Initial Backup"
@@ -172,6 +204,7 @@ elif [ "$INSTALL" = 1 ]; then
     if echo "$push_repo" | grep -q "fatal: remote origin already exists"; then
         echo
         rm -rf /usr/data/printer_data/config/.git
+        rm -f "$CRED_FILE"
         killall -q inotifywait >/dev/null 2>&1
         /opt/bin/opkg --autoremove remove inotifywait >/dev/null 2>&1
         echo "${white}${darkred} ✗ A branch named $REPO_BRANCH already exists!"
@@ -181,6 +214,7 @@ elif [ "$INSTALL" = 1 ]; then
     elif echo "$push_repo" | grep -q "remote: error: GH007"; then
         echo
         rm -rf /usr/data/printer_data/config/.git
+        rm -f "$CRED_FILE"
         killall -q inotifywait >/dev/null 2>&1
         /opt/bin/opkg --autoremove remove inotifywait >/dev/null 2>&1
         echo "${white}${darkred} ✗ Your push would publish a private email address!"
@@ -191,6 +225,7 @@ elif [ "$INSTALL" = 1 ]; then
     elif echo "$push_repo" | grep -q "error: failed to push some refs to"; then
         echo
         rm -rf /usr/data/printer_data/config/.git
+        rm -f "$CRED_FILE"
         killall -q inotifywait >/dev/null 2>&1
         /opt/bin/opkg --autoremove remove inotifywait >/dev/null 2>&1
         echo "${white}${darkred} ✗ Your repository already contains commits and files cannot be merged!"
@@ -200,6 +235,7 @@ elif [ "$INSTALL" = 1 ]; then
     elif echo "$push_repo" | grep -q "remote: Repository not found"; then
         echo
         rm -rf /usr/data/printer_data/config/.git
+        rm -f "$CRED_FILE"
         killall -q inotifywait >/dev/null 2>&1
         /opt/bin/opkg --autoremove remove inotifywait >/dev/null 2>&1
         echo "${white}${darkred} ✗ Your repository was not found!"
@@ -209,6 +245,7 @@ elif [ "$INSTALL" = 1 ]; then
     elif echo "$push_repo" | grep -q "fatal: Authentication failed"; then
         echo
         rm -rf /usr/data/printer_data/config/.git
+        rm -f "$CRED_FILE"
         killall -q inotifywait >/dev/null 2>&1
         /opt/bin/opkg --autoremove remove inotifywait >/dev/null 2>&1
         echo "${white}${darkred} ✗ Authentication failed!"
@@ -220,12 +257,9 @@ elif [ "$INSTALL" = 1 ]; then
     fi
     
     # Write configuration to .env file
-    if [ ! -d /usr/data/helper-script-backup/git-backup ]; then
-        mkdir -p /usr/data/helper-script-backup/git-backup
-    fi
-    ENV=/usr/data/helper-script-backup/git-backup/.env
-    echo "CONFIG_DIR=$CONFIG_DIR" > "$ENV"
-    echo "GITHUB_TOKEN=$GITHUB_TOKEN" >> "$ENV"
+    mkdir -p "$GIT_BACKUP_DIR"
+    ENV="$GIT_BACKUP_DIR/.env"
+    (umask 077 && echo "CONFIG_DIR=$CONFIG_DIR" > "$ENV")
     echo "REMOTE=$REPO_NAME" >> "$ENV"
     echo "BRANCH=$REPO_BRANCH" >> "$ENV"
     echo "USER=$USER_NAME" >> "$ENV"
@@ -327,6 +361,8 @@ cd "$TARGETDIR" || {
   stderr "Error: Can't change directory to '${TARGETDIR}'."
   exit 5
 }
+
+migrate_legacy_token
 
 if [ -n "$REMOTE" ]; then        # are we pushing to a remote?
   if [ -z "$BRANCH" ]; then      # Do we have a branch set to push to ?

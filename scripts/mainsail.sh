@@ -24,7 +24,7 @@ function install_mainsail(){
       Y|y)
         echo -e "${white}"
         echo -e "Info: Downloading Mainsail file..."
-        "$CURL" -L "$MAINSAIL_URL" -o "$USR_DATA"/mainsail.zip
+        download_file "$MAINSAIL_URL" "$USR_DATA"/mainsail.zip "$MAINSAIL_SHA256" || return 0
         echo -e "Info: Creating directory..."
         if [ -d "$MAINSAIL_FOLDER" ]; then
           rm -rf "$MAINSAIL_FOLDER"

@@ -13,6 +13,8 @@ function backup_restore_menu_ui() {
   menu_option '3' 'Backup' 'Moonraker database'
   menu_option '4' 'Restore' 'Moonraker database'
   hr
+  menu_option '5' 'Restore' 'automatic configuration snapshot'
+  hr
   inner_line
   hr
   bottom_menu_option 'b' 'Back to [Main Menu]' "${yellow}"
@@ -45,6 +47,8 @@ function backup_restore_menu() {
         else
           run "restore_moonraker_database" "backup_restore_menu_ui"
         fi;;
+      5)
+        run "restore_config_snapshot" "backup_restore_menu_ui";;
       B|b)
         return 0;;
       Q|q)

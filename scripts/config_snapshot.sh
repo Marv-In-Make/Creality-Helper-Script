@@ -1,0 +1,119 @@
+#!/bin/sh
+
+# Instantanés automatiques des fichiers de configuration principaux.
+#
+# Avant chaque action de menu qui peut modifier la configuration, menu_loop
+# appelle snapshot_configs. Les SNAPSHOT_KEEP derniers instantanés sont gardés
+# dans $SNAPSHOT_FOLDER et peuvent être restaurés depuis le menu Backup & Restore.
+
+set -e
+
+SNAPSHOT_KEEP=10
+SNAPSHOT_FILES="printer.cfg moonraker.conf gcode_macro.cfg"
+
+# Vrai si l'action peut modifier la configuration Klipper / Moonraker.
+function action_needs_snapshot() {
+  case "$1" in
+    install_*|remove_*|restore_*|prevent_*|allow_*|enable_*|disable_*|printing_gcode_from_folder) return 0;;
+    *) return 1;;
+  esac
+}
+
+# Liste des fichiers de SNAPSHOT_FILES présents dans le dossier de config.
+function snapshot_existing_files() {
+  local f list=""
+  for f in $SNAPSHOT_FILES; do
+    [ -f "$KLIPPER_CONFIG_FOLDER/$f" ] && list="$list $f"
+  done
+  echo "$list"
+}
+
+# Crée un instantané. $1 : libellé (nom de l'action), sans espace.
+# Ne bloque jamais l'action : en cas d'échec, un avertissement est affiché.
+function snapshot_configs() {
+  local label files archive
+  label="$(echo "${1:-manual}" | tr -c 'A-Za-z0-9_-' '_')"
+  files="$(snapshot_existing_files)"
+  [ -n "$files" ] || return 0
+  mkdir -p "$SNAPSHOT_FOLDER" || return 0
+  archive="$SNAPSHOT_FOLDER/$(date +%Y%m%d-%H%M%S)-${label}.tar.gz"
+  # shellcheck disable=SC2086 # liste de fichiers volontairement découpée
+  if tar -czf "$archive" -C "$KLIPPER_CONFIG_FOLDER" $files 2>/dev/null; then
+    prune_snapshots
+  else
+    rm -f "$archive"
+    echo -e "${darkred} Warning: configuration snapshot failed, continuing anyway.${white}"
+  fi
+  return 0
+}
+
+function prune_snapshots() {
+  local old
+  # shellcheck disable=SC2012 # noms de fichiers maîtrisés (date-action.tar.gz)
+  for old in $(ls -1t "$SNAPSHOT_FOLDER"/*.tar.gz 2>/dev/null | tail -n +$((SNAPSHOT_KEEP + 1))); do
+    rm -f "$old"
+  done
+}
+
+# Affiche les instantanés, du plus récent au plus ancien.
+function list_snapshots() {
+  # shellcheck disable=SC2012
+  ls -1t "$SNAPSHOT_FOLDER"/*.tar.gz 2>/dev/null || true
+}
+
+function restore_config_snapshot_message() {
+  top_line
+  title 'Restore automatic configuration snapshot' "${yellow}"
+  inner_line
+  hr
+  echo -e " │ ${cyan}A snapshot of printer.cfg, moonraker.conf and gcode_macro.cfg${white}│"
+  echo -e " │ ${cyan}is taken before each install, remove or tools action. The    ${white}│"
+  echo -e " │ ${cyan}last ${SNAPSHOT_KEEP} snapshots are kept.                                  ${white}│"
+  hr
+  bottom_line
+}
+
+function restore_config_snapshot() {
+  restore_config_snapshot_message
+  local snapshots count choice selected i s
+  snapshots="$(list_snapshots)"
+  if [ -z "$snapshots" ]; then
+    error_msg "No configuration snapshot available yet!"
+    return 0
+  fi
+  count="$(echo "$snapshots" | wc -l | tr -d ' ')"
+  i=0
+  for s in $snapshots; do
+    i=$((i + 1))
+    echo -e "   ${yellow}${i}${white}) $(basename "$s" .tar.gz)"
+  done
+  echo
+  while true; do
+    read -r -p " ${white}Snapshot to restore (${yellow}1${white}-${yellow}${count}${white}, ${yellow}c${white} to cancel): ${yellow}" choice
+    case "$choice" in
+      C|c)
+        error_msg "Restoration canceled!"
+        return 0;;
+      ''|*[!0-9]*)
+        error_msg "Please select a correct choice!";;
+      *)
+        if [ "$choice" -ge 1 ] && [ "$choice" -le "$count" ]; then
+          break
+        fi
+        error_msg "Please select a correct choice!";;
+    esac
+  done
+  selected="$(echo "$snapshots" | sed -n "${choice}p")"
+  # Copie de travail : l'instantané « before-restore » peut faire tourner la rotation.
+  local work="/tmp/helper-snapshot-restore.tar.gz"
+  cp "$selected" "$work"
+  echo -e "${white}"
+  echo -e "Info: Saving current configuration before restoring..."
+  snapshot_configs "before-restore"
+  echo -e "Info: Restoring $(basename "$selected" .tar.gz)..."
+  tar -xzf "$work" -C "$KLIPPER_CONFIG_FOLDER"
+  rm -f "$work"
+  echo -e "Info: Restarting Klipper service..."
+  restart_klipper
+  ok_msg "Configuration snapshot has been restored successfully!"
+}

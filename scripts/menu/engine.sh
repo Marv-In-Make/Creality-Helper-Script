@@ -148,6 +148,9 @@ function menu_loop() {
     fi
     if menu_guard "$action"; then
       clear
+      if action_needs_snapshot "$action"; then
+        snapshot_configs "$action"
+      fi
       "$action"
       menu_reset
       "$catalog"

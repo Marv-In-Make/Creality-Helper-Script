@@ -57,16 +57,26 @@ Bugs supprimés par le refactor :
 | E5M | Le menu Information n'affiche plus « Custom Boot Display », fonction non proposée sur ce modèle. |
 | 3V3, 3KE, 10SE | Contrôles de dépendances complétés à la suppression (voir tableau ci-dessus). |
 
+## 2 ter. Étape 3 : socle fiable (fait)
+
+| Sujet | Avant | Après |
+|---|---|---|
+| Jeton GitHub (Git Backup) | En clair dans l'URL du remote (`.git/config` du dossier de config) et dans `.env` | Fichier `/usr/data/helper-script-backup/git-backup/.git-credentials` en `600`, utilisé via `git credential.helper store`. URL du remote sans jeton, `.env` sans jeton et en `600`. Les installations existantes sont migrées automatiquement au démarrage du service. |
+| Modifications de config | Aucune sauvegarde avant les `sed -i` | Instantané de `printer.cfg`, `moonraker.conf`, `gcode_macro.cfg` avant chaque action Install / Remove / Customize / Tools concernée. 10 derniers gardés dans `/usr/data/helper-script-backup/config-snapshots`. Restauration depuis Backup & Restore (option 5), avec instantané de l'état courant avant restauration. |
+| Téléchargements | `curl -L` sans `-f` : une page d'erreur 404 était enregistrée comme archive | `download_file` : échec HTTP détecté, fichier `.part` temporaire, contrôle SHA-256 si la version est figée, message clair et retour au menu en cas d'échec |
+| Versions | `latest` / `nightly` en dur dans le code | Centralisées dans `scripts/versions.sh`. `tools/update_versions.sh` fige tag + SHA-256 depuis un PC |
+
+Limite : les versions restent sur `latest` tant que `tools/update_versions.sh` n'a pas été lancé depuis une machine avec accès à GitHub (l'environnement de développement utilisé n'y avait pas accès). Les builds `nightly` de Guppy Screen ne sont, par nature, pas vérifiables.
+
 ## 3. Chantiers restants (priorisés)
 
-### Priorité haute (étape 3)
+### Priorité haute
 
-| Constat | Où | Risque | Proposition |
-|---|---|---|---|
-| Jeton GitHub en clair dans l'URL du remote et dans `.env` | `git-backup.sh` | Fuite du jeton (lisible dans `.git/config` du dossier config, visible depuis Fluidd/Mainsail). | Stocker le jeton dans un fichier `chmod 600` hors du dossier config et passer par `git credential` ou `GIT_ASKPASS`. |
-| Téléchargements `latest` / `nightly` sans version ni checksum | `paths.sh` (Fluidd, Mainsail, Guppy Screen, GuppyFlo) | Une release cassée en amont casse l'installation ; pas de contrôle d'intégrité. | Versions figées + SHA-256 dans un fichier `versions.env`, fonction commune `download_verified`. |
-| Éditions de `printer.cfg` par `sed -i` sans sauvegarde | Tous les modules | Une erreur laisse l'imprimante sans configuration valide. | Fonctions communes `cfg_add_include`, `cfg_remove_include`, `cfg_has_section` avec copie horodatée avant écriture. |
-| `set -e` dans chaque fichier sourcé, bascules `set +e`/`set -e` partout | Tous | Arrêts imprévisibles en plein milieu d'une modification de cfg. | Une seule politique d'erreur définie dans `helper.sh`, gestion explicite des codes retour dans les fonctions communes. |
+| Constat | Où | Proposition |
+|---|---|---|
+| `set -e` dans chaque fichier sourcé, bascules `set +e`/`set -e` partout | Tous | Une seule politique d'erreur définie dans `helper.sh`, gestion explicite des codes retour. À faire avec un essai complet sur imprimante, car le changement touche tous les modules. |
+| Éditions de `printer.cfg` par `sed -i` dispersées | Tous les modules | Fonctions communes `cfg_add_include` / `cfg_remove_include` idempotentes. Le filet de sécurité (instantanés) est en place, la factorisation peut se faire module par module. |
+| Dépôts clonés sans version figée (Obico, OctoEverywhere, Mobileraker, OctoApp) | `paths.sh` | Ces projets fournissent leurs propres installeurs ; figer un commit seulement si un problème est constaté. |
 
 ### Priorité basse
 
