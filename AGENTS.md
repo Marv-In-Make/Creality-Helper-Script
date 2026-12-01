@@ -35,6 +35,8 @@ scripts/paths.sh          set_paths() : couleurs + TOUTES les variables de chemi
 scripts/versions.sh       Versions figées et SHA-256 des composants téléchargés (généré par tools/update_versions.sh)
 scripts/download.sh       release_url, download_file (échec HTTP explicite + contrôle SHA-256)
 scripts/config_snapshot.sh Instantanés automatiques de printer.cfg / moonraker.conf / gcode_macro.cfg et restauration
+scripts/diagnostic.sh     cfg_errors / cfg_warnings (contrôle de printer.cfg) et run_diagnostic (rapport)
+scripts/cli.sh            Mode ligne de commande : helper list|status|install|remove|diag|snapshot|snapshots|restore
 scripts/<module>.sh       Un fichier par fonctionnalité : <module>_message, install_<module>, remove_<module>
 scripts/menu/functions.sh Dessin des cadres (top_line, title, menu_option...), messages (ok_msg, error_msg),
                           prompts (install_msg, remove_msg), wrappers start/stop des services
@@ -60,7 +62,7 @@ Modèles supportés et code `$model` :
 Points à connaître :
 
 1. Tous les fichiers sont **sourcés** dans le même shell : variables et fonctions sont globales. Les variables de `paths.sh` ne sont disponibles qu'après `set_paths`.
-2. Fonctionnement d'un menu : `menu_loop 'TITRE' <catalogue>` appelle la fonction catalogue (qui remplit `MENU_ITEMS` via `menu_item verbe libellé action`), numérote les entrées, puis, sur un choix, appelle `can_<action>` s'il existe et exécute `<action>` si le garde retourne 0. `b` retourne au menu principal (boucle, pas de récursion), `q` quitte.
+2. Fonctionnement d'un menu : `menu_loop 'TITRE' <catalogue>` appelle la fonction catalogue (qui remplit `MENU_ITEMS` via `menu_item verbe libellé action`), numérote les entrées, puis, sur un choix, appelle `can_<action>` s'il existe et, si le garde retourne 0, `perform_action <action>` (instantané, action, contrôle de `printer.cfg`, proposition de retour arrière). Le mode ligne de commande (`scripts/cli.sh`) passe exactement par les mêmes gardes et `perform_action`. Ne jamais appeler une action dans un `if` ou derrière `||` : `set -e` y est désactivé et une installation qui échoue continuerait. `b` retourne au menu principal (boucle, pas de récursion), `q` quitte.
 3. Un garde `can_<action>` affiche la raison du refus avec `error_msg` et retourne 1. Les helpers `require_absent`, `require_present`, `require_no_dependents`, `require_moonraker_nginx`, `require_webui`, `require_entware`, `require_shell_command` couvrent la plupart des cas et adaptent les messages au modèle.
 4. `is_model K1 E5M` teste le modèle courant. Un modèle non reconnu se comporte comme `10SE`.
 5. Les fonctions de service (`stop_klipper`, `restart_moonraker`...) basculent `set +e` / `set -e` autour des appels init.d.
@@ -71,7 +73,7 @@ Points à connaître :
 2. Toujours citer les variables : `"$PRINTER_CFG"`, `"$HS_CONFIG_FOLDER"/KAMP`.
 3. Nouveau chemin = nouvelle variable dans `set_paths()` de `scripts/paths.sh`, jamais de chemin en dur dans un module.
 4. Détection d'une section Klipper dans un cfg : regex ancrée et crochets échappés, par exemple `grep -q '^\[virtual_pins\]' "$PRINTER_CFG"`. Ne jamais écrire `grep "[section]"` (classe de caractères, c'est le bug corrigé dans `kamp.sh`).
-5. Toute modification de `printer.cfg`, `moonraker.conf` ou `gcode_macro.cfg` doit être **idempotente** : vérifier avant d'ajouter, ne jamais dupliquer une section (Klipper refuse de démarrer).
+5. Toute modification de `printer.cfg`, `moonraker.conf` ou `gcode_macro.cfg` doit être **idempotente** : vérifier avant d'ajouter, ne jamais dupliquer une section (Klipper les fusionne, mais le fichier se pollue et devient illisible). Un include vers un fichier absent empêche en revanche Klipper de démarrer : c'est ce que détecte `cfg_errors`.
 6. Chaque `install_<module>` a son `remove_<module>` qui annule exactement ses modifications.
 7. Ne jamais nommer une variable `IFS`, `PATH`, `HOME` ou autre variable spéciale du shell.
 8. Messages affichés à l'utilisateur en anglais (cohérence avec l'existant). Commentaires de code et documentation interne en français.
@@ -132,6 +134,6 @@ La CI doit être verte. Aucun test automatisé ne remplace un essai sur la machi
 | 1 | Audit ShellCheck, CI, correction des bugs avérés, AGENTS.md | Fait, à valider sur K1 Max |
 | 2 | Moteur de menu unique piloté par une table de capacités par modèle | Fait, à valider sur K1 Max |
 | 3 | Jeton Git Backup protégé, instantanés automatiques de config, téléchargements versionnés avec checksum | Fait, à valider sur K1 Max. Reste : figer les versions (`tools/update_versions.sh`), politique `set -e` |
-| 4 | Mode non interactif (`helper install kamp`), rollback, diagnostic, mise à jour du Wiki | À faire |
+| 4 | Mode ligne de commande, retour arrière automatique, diagnostic, mise à jour du Wiki | Fait, à valider sur K1 Max |
 
 Le détail des constats et des chantiers restants est tenu à jour dans `docs/AUDIT.md`. Mettre ce tableau et l'audit à jour à la fin de chaque étape.

@@ -120,6 +120,8 @@ function tools_catalog() {
   menu_item 'Restore' 'a previous firmware' 'restore_previous_firmware'
   menu_gap
   menu_item 'Reset' 'factory settings' 'reset_factory_settings'
+  menu_gap
+  menu_item 'Run' 'diagnostic' 'run_diagnostic'
   return 0
 }
 

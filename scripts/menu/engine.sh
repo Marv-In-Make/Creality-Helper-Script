@@ -146,15 +146,63 @@ function menu_loop() {
       error_msg "Please select a correct choice!"
       continue
     fi
-    if menu_guard "$action"; then
-      clear
-      if action_needs_snapshot "$action"; then
-        snapshot_configs "$action"
-      fi
-      "$action"
-      menu_reset
-      "$catalog"
-      menu_draw "$menu_title"
-    fi
+    # Le garde est évalué en condition ; l'action, elle, est appelée hors condition
+    # pour que « set -e » interrompe toujours une installation qui échoue.
+    menu_guard "$action" || continue
+    clear
+    perform_action "$action"
+    menu_reset
+    "$catalog"
+    menu_draw "$menu_title"
   done
+}
+
+# Exécute une action déjà autorisée par son garde.
+# Pour les actions qui modifient la configuration : instantané avant, puis
+# contrôle de printer.cfg après. Si l'action a introduit une erreur bloquante
+# (include introuvable), propose de restaurer l'instantané (automatique avec
+# ASSUME_YES=1, utilisé par le mode ligne de commande --yes).
+function perform_action() {
+  local action="$1" before after
+  if ! action_needs_snapshot "$action"; then
+    "$action"
+    return 0
+  fi
+  before="$(cfg_errors "$PRINTER_CFG")"
+  snapshot_configs "$action"
+  "$action"
+  after="$(cfg_errors "$PRINTER_CFG")"
+  if [ -n "$after" ] && [ "$after" != "$before" ]; then
+    offer_rollback "$after"
+  fi
+  return 0
+}
+
+function offer_rollback() {
+  local yn
+  error_msg "printer.cfg now references missing files, Klipper will not start:"
+  echo "$1" | sed 's/^/   - /'
+  echo
+  if [ -z "$LAST_SNAPSHOT" ] || [ ! -f "$LAST_SNAPSHOT" ]; then
+    error_msg "No snapshot available, please fix printer.cfg manually."
+    return 0
+  fi
+  if [ "${ASSUME_YES:-0}" = "1" ]; then
+    yn="y"
+  else
+    while true; do
+      read -r -p " Restore the configuration saved just before this action? (${yellow}y${white}/${yellow}n${white}): ${yellow}" yn
+      case "$yn" in
+        Y|y|N|n) break;;
+        *) error_msg "Please select a correct choice!";;
+      esac
+    done
+  fi
+  case "$yn" in
+    Y|y)
+      restore_snapshot_file "$LAST_SNAPSHOT"
+      ok_msg "Configuration restored. Installed files are kept, use the Remove menu to clean them up if needed.";;
+    *)
+      error_msg "Configuration kept as is. Restore it later from Backup & Restore menu.";;
+  esac
 }

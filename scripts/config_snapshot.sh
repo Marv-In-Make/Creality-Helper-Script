@@ -10,6 +10,7 @@ set -e
 
 SNAPSHOT_KEEP=10
 SNAPSHOT_FILES="printer.cfg moonraker.conf gcode_macro.cfg"
+LAST_SNAPSHOT=""
 
 # Vrai si l'action peut modifier la configuration Klipper / Moonraker.
 function action_needs_snapshot() {
@@ -32,13 +33,14 @@ function snapshot_existing_files() {
 # Ne bloque jamais l'action : en cas d'échec, un avertissement est affiché.
 function snapshot_configs() {
   local label files archive
-  label="$(echo "${1:-manual}" | tr -c 'A-Za-z0-9_-' '_')"
+  label="$(printf '%s' "${1:-manual}" | tr -c 'A-Za-z0-9_-' '_')"
   files="$(snapshot_existing_files)"
   [ -n "$files" ] || return 0
   mkdir -p "$SNAPSHOT_FOLDER" || return 0
   archive="$SNAPSHOT_FOLDER/$(date +%Y%m%d-%H%M%S)-${label}.tar.gz"
   # shellcheck disable=SC2086 # liste de fichiers volontairement découpée
   if tar -czf "$archive" -C "$KLIPPER_CONFIG_FOLDER" $files 2>/dev/null; then
+    LAST_SNAPSHOT="$archive"
     prune_snapshots
   else
     rm -f "$archive"
@@ -66,14 +68,16 @@ function restore_config_snapshot_message() {
   title 'Restore automatic configuration snapshot' "${yellow}"
   inner_line
   hr
-  echo -e " │ ${cyan}A snapshot of printer.cfg, moonraker.conf and gcode_macro.cfg${white}│"
-  echo -e " │ ${cyan}is taken before each install, remove or tools action. The    ${white}│"
-  echo -e " │ ${cyan}last ${SNAPSHOT_KEEP} snapshots are kept.                                  ${white}│"
+  printf ' │ %s%-63s%s│\n' "$cyan" "printer.cfg, moonraker.conf and gcode_macro.cfg are saved" "$white"
+  printf ' │ %s%-63s%s│\n' "$cyan" "before each action that changes the configuration." "$white"
+  printf ' │ %s%-63s%s│\n' "$cyan" "The last ${SNAPSHOT_KEEP} snapshots are kept." "$white"
   hr
   bottom_line
 }
 
 function restore_config_snapshot() {
+  # $1 (optionnel) : numéro de l'instantané, pour un usage non interactif.
+  local preset="${1:-}"
   restore_config_snapshot_message
   local snapshots count choice selected i s
   snapshots="$(list_snapshots)"
@@ -89,6 +93,17 @@ function restore_config_snapshot() {
   done
   echo
   while true; do
+    if [ -n "$preset" ]; then
+      choice="$preset"
+      case "$choice" in
+        ''|*[!0-9]*) error_msg "Invalid snapshot number: $choice"; return 1;;
+      esac
+      if [ "$choice" -lt 1 ] || [ "$choice" -gt "$count" ]; then
+        error_msg "Invalid snapshot number: $choice"
+        return 1
+      fi
+      break
+    fi
     read -r -p " ${white}Snapshot to restore (${yellow}1${white}-${yellow}${count}${white}, ${yellow}c${white} to cancel): ${yellow}" choice
     case "$choice" in
       C|c)
@@ -111,9 +126,14 @@ function restore_config_snapshot() {
   echo -e "Info: Saving current configuration before restoring..."
   snapshot_configs "before-restore"
   echo -e "Info: Restoring $(basename "$selected" .tar.gz)..."
-  tar -xzf "$work" -C "$KLIPPER_CONFIG_FOLDER"
+  restore_snapshot_file "$work"
   rm -f "$work"
+  ok_msg "Configuration snapshot has been restored successfully!"
+}
+
+# Restaure une archive d'instantané puis redémarre Klipper.
+function restore_snapshot_file() {
+  tar -xzf "$1" -C "$KLIPPER_CONFIG_FOLDER"
   echo -e "Info: Restarting Klipper service..."
   restart_klipper
-  ok_msg "Configuration snapshot has been restored successfully!"
 }

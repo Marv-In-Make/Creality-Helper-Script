@@ -18,6 +18,9 @@ for script in "${HELPER_SCRIPT_FOLDER}/scripts/menu/"*.sh; do . "${script}"; don
 get_script_version() { echo "test"; }
 
 failures=0
+DONE=0
+# Une sortie prématurée (set -e) doit faire échouer le test.
+trap '[ "$DONE" = 1 ] || { echo "ÉCHEC : sortie prématurée"; exit 1; }' EXIT
 fail() {
   echo "ÉCHEC : $*"
   failures=$((failures + 1))
@@ -56,4 +59,5 @@ for model in K1 3V3 3KE 10SE E5M; do
 done
 
 [ "$failures" -eq 0 ] || { echo "$failures échec(s)"; exit 1; }
+DONE=1
 echo "Tous les tests de fumée sont passés."

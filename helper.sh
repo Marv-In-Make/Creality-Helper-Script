@@ -1,7 +1,6 @@
 #!/bin/sh
 
 set -e
-clear
 
 HELPER_SCRIPT_FOLDER="$(dirname "$(readlink -f "$0")")"
 for script in "${HELPER_SCRIPT_FOLDER}/scripts/"*.sh; do . "${script}"; done
@@ -75,10 +74,18 @@ function update_menu() {
 if [ ! -L /usr/bin/helper ]; then
   ln -sf "$HELPER_SCRIPT_FOLDER"/helper.sh /usr/bin/helper > /dev/null 2>&1
 fi
-rm -rf /root/.cache
 install_factoryreset_service
 detect_model
 set_paths
 set_permissions
+
+# Mode ligne de commande : helper <commande> (voir « helper help »).
+if [ "$#" -gt 0 ]; then
+  cli_main "$@"
+  exit 0
+fi
+
+clear
+rm -rf /root/.cache
 update_menu
 main_menu

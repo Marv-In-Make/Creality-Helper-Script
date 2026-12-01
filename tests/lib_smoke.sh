@@ -12,7 +12,9 @@ model="K1"
 set_paths
 CURL="curl"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+DONE=0
+# Une sortie prématurée (set -e) doit faire échouer le test.
+trap 'rm -rf "$WORK"; [ "$DONE" = 1 ] || { echo "ÉCHEC : sortie prématurée"; exit 1; }' EXIT
 KLIPPER_CONFIG_FOLDER="$WORK/config"
 SNAPSHOT_FOLDER="$WORK/snapshots"
 restart_klipper() { :; }
@@ -49,5 +51,30 @@ printf '1\n' | restore_config_snapshot >/dev/null 2>&1 || fail "restauration en 
 action_needs_snapshot install_kamp || fail "install_kamp devrait déclencher un instantané"
 if action_needs_snapshot clear_cache; then fail "clear_cache ne devrait pas déclencher d'instantané"; fi
 
+# Contrôle de printer.cfg
+PRINTER_CFG="$KLIPPER_CONFIG_FOLDER/printer.cfg"
+printf '[include present.cfg]\n#[include commented.cfg]\n[include glob_*.cfg]\n[stepper_x]\n[stepper_x]\n' > "$PRINTER_CFG"
+echo "[include sub/absent.cfg]" > "$KLIPPER_CONFIG_FOLDER/present.cfg"
+errors="$(cfg_errors "$PRINTER_CFG")"
+[ "$errors" = "present.cfg: include not found: sub/absent.cfg" ] || fail "cfg_errors : '$errors'"
+warnings="$(cfg_warnings "$PRINTER_CFG")"
+echo "$warnings" | grep -q 'stepper_x' || fail "cfg_warnings ne voit pas la section en double"
+echo "" > "$KLIPPER_CONFIG_FOLDER/present.cfg"
+[ -z "$(cfg_errors "$PRINTER_CFG")" ] || fail "cfg_errors devrait être vide"
+
+# Retour arrière automatique après une action qui casse printer.cfg
+install_broken_test() { echo "[include ghost.cfg]" >> "$PRINTER_CFG"; }
+ASSUME_YES=1 perform_action install_broken_test >/dev/null 2>&1
+grep -q ghost "$PRINTER_CFG" && fail "le retour arrière n'a pas restauré printer.cfg"
+ASSUME_YES=0
+
+# Mode ligne de commande
+cli_main list | grep -q '^  kamp ' || fail "helper list ne contient pas kamp"
+if cli_main install inexistant >/dev/null 2>&1; then fail "id inconnu accepté"; fi
+if cli_main install 'a;b' >/dev/null 2>&1; then fail "id invalide accepté"; fi
+if cli_main commande_inconnue >/dev/null 2>&1; then fail "commande inconnue acceptée"; fi
+cli_main help | grep -q 'Usage: helper' || fail "helper help"
+
 [ "$failures" -eq 0 ] || { echo "$failures échec(s)"; exit 1; }
+DONE=1
 echo "Tous les tests des fonctions communes sont passés."

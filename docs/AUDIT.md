@@ -16,7 +16,7 @@ Outils : ShellCheck 0.11.0 en dialecte BusyBox, relecture manuelle.
 
 | # | Fichier | Problème | Impact | Correction |
 |---|---|---|---|---|
-| 1 | `scripts/kamp.sh` (installation) | `grep -q "[virtual_pins]"` est une classe de caractères : trouve presque toujours une ligne. La condition était en plus inversée. | `[virtual_pins]` ajouté même s'il existe déjà : section dupliquée, Klipper refuse de démarrer après une réinstallation de KAMP. | Regex ancrée `'^\[virtual_pins\]'`, logique remise dans le bon sens. |
+| 1 | `scripts/kamp.sh` (installation) | `grep -q "[virtual_pins]"` est une classe de caractères : trouve presque toujours une ligne. La condition était en plus inversée. | `[virtual_pins]` ajouté à chaque réinstallation, même s'il existe déjà. Klipper fusionne les sections en double, donc pas de blocage au démarrage, mais `printer.cfg` accumule des lignes parasites (signalées par `helper diag`). | Regex ancrée `'^\[virtual_pins\]'`, logique remise dans le bon sens. |
 | 2 | `scripts/kamp.sh` (suppression) | Même regex fausse ; le `sed` supprimait aussi les lignes commentées contenant `[virtual_pins]`. | Message trompeur, suppression trop large. | Regex ancrée dans le `grep` et le `sed`. |
 | 3 | `files/git-backup/git-backup.sh` (option stop) | `[ -f mv /etc/init.d/S52Git-Backup ]` : test invalide, toujours en erreur. Le service était ensuite arrêté via un fichier qui n'existait plus. | L'arrêt définitif de Git Backup ne désactivait jamais le service : il redémarrait au boot. | Test corrigé, arrêt du service avant renommage. |
 | 4 | `files/git-backup/git-backup.sh` (installation) | Le dossier surveillé était stocké dans la variable **`IFS`** (séparateur de mots du shell), puis écrit dans le `.env` sourcé par le service. | Découpage des mots cassé pour toute la suite du script et du service init.d (caractères `/ u s r d a t...` devenus séparateurs). | Variable renommée `CONFIG_DIR`. Le service `S52Git-Backup` utilise `CONFIG_DIR` avec repli sur le chemin par défaut, donc les anciennes installations continuent de fonctionner. |
@@ -67,6 +67,14 @@ Bugs supprimés par le refactor :
 | Versions | `latest` / `nightly` en dur dans le code | Centralisées dans `scripts/versions.sh`. `tools/update_versions.sh` fige tag + SHA-256 depuis un PC |
 
 Limite : les versions restent sur `latest` tant que `tools/update_versions.sh` n'a pas été lancé depuis une machine avec accès à GitHub (l'environnement de développement utilisé n'y avait pas accès). Les builds `nightly` de Guppy Screen ne sont, par nature, pas vérifiables.
+
+## 2 quater. Étape 4 : outils (fait)
+
+| Fonction | Détail |
+|---|---|
+| Diagnostic | `helper diag` ou Tools > Run diagnostic. Système, services, état Klipper via l'API Moonraker, contrôle de `printer.cfg` (includes introuvables = erreur, sections en double = avertissement), fonctions installées, instantanés, dernières erreurs de `klippy.log`. Rapport enregistré dans `printer_data/config/helper-diagnostic.txt`, téléchargeable depuis Fluidd / Mainsail. |
+| Retour arrière automatique | Après chaque action qui modifie la config, `printer.cfg` est contrôlé. Si l'action a ajouté un include introuvable (Klipper ne démarrerait pas), le script propose de restaurer l'instantané pris juste avant (automatique en mode `-y`). |
+| Mode ligne de commande | `helper list`, `status`, `install <id> [-y]`, `remove <id> [-y]`, `diag`, `snapshot`, `snapshots`, `restore <n>`, `version`, `help`. Les mêmes gardes et instantanés que les menus. `-y` répond oui aux confirmations ; les questions propres à certains modules (résolution caméra, build Guppy) restent interactives. |
 
 ## 3. Chantiers restants (priorisés)
 

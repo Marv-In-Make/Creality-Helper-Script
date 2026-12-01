@@ -30,6 +30,7 @@ function set_paths() {
   MOONRAKER_CFG="${PRINTER_DATA_FOLDER}/config/moonraker.conf"
   PRINTER_CFG="${PRINTER_DATA_FOLDER}/config/printer.cfg"
   MACROS_CFG="${PRINTER_DATA_FOLDER}/config/gcode_macro.cfg"
+  KLIPPY_LOG="${PRINTER_DATA_FOLDER}/logs/klippy.log"
   
   # Moonraker #
   MOONRAKER_FOLDER="${USR_DATA}/moonraker"
